@@ -55,6 +55,17 @@ class Fault:
 
 
 @dataclass(frozen=True)
+class Handled:
+    """A command already handled, and the last ack sent for it (issue #56)."""
+
+    msg_id: str
+    sent_at: datetime
+    result: str
+    reason_code: str | None = None
+    reason: str | None = None
+
+
+@dataclass(frozen=True)
 class CtrlState:
     state: str = "EMPTY"
     held_from: str | None = None
@@ -80,6 +91,7 @@ class CtrlState:
     mass_at_release: float | None = None
     delivered_sent: bool = False
     released: bool = False
+    handled: tuple[Handled, ...] = ()  # commands seen recently, by msg_id
 
 
 # -- events -----------------------------------------------------------------------
@@ -360,9 +372,46 @@ def held_exit(s: CtrlState, now: datetime) -> CtrlState:
 # -- step -------------------------------------------------------------------------
 
 
+def dedup_window_s(cfg: Settings) -> float:
+    """How long a handled command is remembered: beyond its age limit plus the
+    clock tolerance, a copy is rejected as stale anyway."""
+    return 2 * (cfg.timing.command_max_age_s + cfg.timing.clock_skew_warn_s)
+
+
+def _duplicate(s: CtrlState, env: Envelope) -> Handled | None:
+    msg_id = str(env.msg_id)
+    return next((h for h in s.handled if h.msg_id == msg_id), None)
+
+
+def _remember_acks(
+    s: CtrlState, acts: list[Action], now: datetime, cfg: Settings
+) -> CtrlState:
+    """Record the latest ack sent for each command, and forget old ones."""
+    acks = [a for a in acts if isinstance(a, Ack)]
+    if not acks and not s.handled:
+        return s
+    window = dedup_window_s(cfg)
+    by_id = {
+        h.msg_id: h for h in s.handled if (now - h.sent_at).total_seconds() <= window
+    }
+    for a in acks:
+        msg_id = str(a.command.msg_id)
+        by_id[msg_id] = Handled(
+            msg_id, a.command.sent_at, a.result, a.reason_code, a.reason
+        )
+    return replace(s, handled=tuple(by_id.values()))
+
+
 def step(
     s: CtrlState, event: Event, now: datetime, cfg: Settings
 ) -> tuple[CtrlState, list[Action]]:
+    if isinstance(event, Command) and (seen := _duplicate(s, event.env)):
+        # A retransmitted copy (Team 3 resends until acked): never run it
+        # twice, just repeat the last answer so the sender stops.
+        return s, [
+            Log("command.duplicate", {"msg_id": seen.msg_id, "type": event.env.type}),
+            Ack(event.env, seen.result, seen.reason_code, seen.reason),
+        ]
     if isinstance(event, Command):
         s, acts = _command(s, event.env, now, cfg)
     elif isinstance(event, Reading):
@@ -390,7 +439,7 @@ def step(
         s, acts = _unload(s)
     else:
         raise TypeError(f"unknown event {event!r}")
-    return held_exit(s, now), acts
+    return _remember_acks(held_exit(s, now), acts, now, cfg), acts
 
 
 # -- commands ---------------------------------------------------------------------
