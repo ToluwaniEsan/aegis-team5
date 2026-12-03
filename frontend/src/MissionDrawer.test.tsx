@@ -348,3 +348,56 @@ it.each(["Command may have been sent", "Refused by ground"])(
     expect(sendCommand).toHaveBeenCalledTimes(1);
   },
 );
+
+it("test_OI_001_uses_snapshot_places_for_mission_submission", async () => {
+  // Test-only IDs demonstrate configurable places, not Team 1 identifiers.
+  const places = [
+    { id: "TEST_ORIGIN", name: "Test origin", lat: 10.123456, lon: 20.654321 },
+    {
+      id: "TEST_DEST",
+      name: "Test destination",
+      lat: 10.234567,
+      lon: 20.765432,
+    },
+  ];
+  useScreenStore.setState({ snapshot: { ...idle, places } });
+  accept();
+  render(<CommandPanel />);
+  fireEvent.click(screen.getByRole("button", { name: "New mission" }));
+  expect(
+    within(screen.getByLabelText("Origin")).getByRole("option", {
+      name: "Test origin",
+    }),
+  ).toBeTruthy();
+  expect(
+    within(screen.getByLabelText("Destination")).getByRole("option", {
+      name: "Test destination",
+    }),
+  ).toBeTruthy();
+  fireEvent.change(screen.getByLabelText("Origin"), {
+    target: { value: "TEST_ORIGIN" },
+  });
+  fireEvent.change(screen.getByLabelText("Destination"), {
+    target: { value: "TEST_DEST" },
+  });
+  fireEvent.change(screen.getByLabelText("Declared weight (kg)"), {
+    target: { value: "500" },
+  });
+  for (const [field, value] of [
+    ["Length", "50"],
+    ["Width", "30"],
+    ["Height", "20"],
+  ]) {
+    fireEvent.change(screen.getByLabelText(field), { target: { value } });
+  }
+  fireEvent.click(screen.getByRole("button", { name: "Assign mission" }));
+  expect(sendCommand).toHaveBeenCalledWith(
+    "assign_mission",
+    expect.objectContaining({
+      origin_id: "TEST_ORIGIN",
+      destination_id: "TEST_DEST",
+    }),
+    false,
+  );
+  expect(await screen.findByText(/Request accepted/)).toBeTruthy();
+});

@@ -10,3 +10,5 @@ Status as of 2026-11-21, based on the repository's draft [interface sheet](team5
 | 4 — Power and Mobility | Not recorded; I5 and I7 are assumed. | Not recorded; no real Team 4 adapter is present. | Not recorded. | [Power stand-in](../backend/aegis/standins/power.py), exercised by [stand-in tests](../backend/tests/test_power_standin.py). Confirm power status, E-STOP behavior and payload mass and energy assumptions; then test real messages. |
 
 For each team, retain the written agreement, sample-message and adapter-test evidence, and the live IRON HAWK report as described in the integration procedure. A stand-in run does not establish a real-team integration result. The [risk register](risk-register.md) tracks the associated open risks.
+
+For the current Operator Screen path, proposed site coordinates, stand-in estimates and issue #59 blockers, see [Operator Screen integration readiness](operator-screen-integration.md).

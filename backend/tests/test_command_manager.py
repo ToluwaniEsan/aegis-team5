@@ -466,3 +466,40 @@ async def test_OI_004_missing_alert_source_and_critical_alert_block_release(harn
     result = await manager.handle(command("release", confirmed=True))
     assert not result.accepted and result.reason == "A critical fault is active"
     assert bus.published == before
+
+
+@pytest.mark.asyncio
+async def test_OI_001_configured_places_flow_from_snapshot_to_command_envelopes(
+    harness,
+):
+    from aegis.common.config import Place
+    from aegis.ground.snapshot import SnapshotBuilder
+
+    manager, status, bus, clock, cfg, _ = harness
+    # Synthetic values exercise configurable places; they are not Team 1 IDs.
+    origin = Place(id="TEST_ORIGIN", name="Test origin", lat=10.123456, lon=20.654321)
+    destination = Place(
+        id="TEST_DEST", name="Test destination", lat=10.234567, lon=20.765432
+    )
+    configured = cfg.model_copy(update={"places": [origin, destination]})
+    manager.cfg = configured
+    snapshot = SnapshotBuilder(configured, clock, status, manager).build()
+    assert [place.model_dump() for place in snapshot.places] == [
+        origin.model_dump(),
+        destination.model_dump(),
+    ]
+    result = await manager.handle(
+        command(
+            "assign_mission",
+            {
+                **mission_args(),
+                "origin_id": origin.id,
+                "destination_id": destination.id,
+            },
+        )
+    )
+    assert result.accepted
+    for name in ("cmd.assign_mission", "nav.assign"):
+        body = bus.last(name).body
+        assert body.origin.model_dump() == origin.model_dump()
+        assert body.destination.model_dump() == destination.model_dump()
