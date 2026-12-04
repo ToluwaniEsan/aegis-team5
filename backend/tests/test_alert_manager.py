@@ -265,3 +265,123 @@ async def test_OI_010_fault_on_screen_within_2s_with_action(tmp_path):
         assert len(reports) == 1
     finally:
         await system.stop()
+
+
+@pytest.mark.asyncio
+async def test_OI_019_ack_estop_does_not_clear_other_fault_or_allow_release(
+    harness, tmp_path
+):
+    alerts, bus, clock, cfg = harness
+    cfg = cfg.model_copy(
+        update={"logging": cfg.logging.model_copy(update={"dir": str(tmp_path)})}
+    )
+    commands = CommandManager(
+        bus,
+        clock,
+        cfg,
+        alerts.log,
+        alerts.status,
+        alerts_for=alerts.views,
+        ack_ground_alert=alerts.acknowledge_ground,
+        on_fault_ack=alerts.acknowledge_vehicle,
+    )
+    try:
+        await bus.inject(
+            make(
+                "payload.status",
+                "vehicle.payload_controller",
+                {
+                    "state": "AT_DESTINATION",
+                    "held_from": None,
+                    "secured": True,
+                    "locked": True,
+                    "mass_kg": 742,
+                    "shift_cm": 0,
+                    "release_energy_wh": None,
+                    "sensors": {"load_cell": "OK", "lock": "OK", "shift": "OK"},
+                    "prerelease_authorized": False,
+                    "departure_permitted": False,
+                    "departure_reason": "At destination",
+                    "mission_id": None,
+                },
+                clock,
+            )
+        )
+        await bus.inject(
+            make(
+                "nav.state",
+                "team2.nav",
+                {
+                    "moving": False,
+                    "speed_mps": 0,
+                    "position": {"lat": 34, "lon": -86},
+                    "at_destination": True,
+                    "at_origin": False,
+                    "eta_s": 0,
+                    "progress_pct": 100,
+                    "route": [],
+                    "health": "OK",
+                },
+                clock,
+            )
+        )
+        stop = fault(clock)
+        other = make(
+            "fault.raised",
+            "vehicle.payload_controller",
+            {
+                "fault_id": uuid4(),
+                "code": "DRIVETRAIN_FAULT",
+                "severity": "CRITICAL",
+                "source": "Payload",
+                "message": "Drivetrain fault",
+                "recommended_action": "Stop the mission",
+                "holds_payload": True,
+            },
+            clock,
+        )
+        await bus.inject(stop)
+        await bus.inject(other)
+        result = await commands.handle(
+            UiCommand(
+                kind="command",
+                client_req_id="ack",
+                command="ack_fault",
+                args={"alert_id": str(stop.body.fault_id)},
+                confirmed=False,
+            )
+        )
+        assert result.accepted
+        await bus.inject(
+            make_ack(
+                bus.last("cmd.ack_fault"),
+                "vehicle.payload_controller",
+                "COMPLETED",
+                clock,
+            )
+        )
+        await bus.inject(
+            make(
+                "fault.cleared",
+                "vehicle.payload_controller",
+                {"fault_id": stop.body.fault_id, "code": "ESTOP_ACTIVE"},
+                clock,
+            )
+        )
+        remaining = alerts.views()
+        assert len(remaining) == 1
+        assert remaining[0].alert_id == str(other.body.fault_id)
+        assert remaining[0].active and not remaining[0].acknowledged
+        release = await commands.handle(
+            UiCommand(
+                kind="command",
+                client_req_id="release",
+                command="release",
+                args={},
+                confirmed=True,
+            )
+        )
+        assert not release.accepted and release.reason == "A critical fault is active"
+        assert not bus.sent("cmd.release")
+    finally:
+        commands.close()
