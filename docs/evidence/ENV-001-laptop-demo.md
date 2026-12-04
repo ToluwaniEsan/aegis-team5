@@ -1,6 +1,6 @@
 # ENV-001 laptop demonstration
 
-Run date: 2026-11-21. Human sign-off is pending.
+Run date: 2026-11-21. Signed off by Toluwani Esan on 2026-12-03.
 
 | Item | Observed |
 |---|---|

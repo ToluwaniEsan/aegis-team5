@@ -14,3 +14,5 @@ For each team, retain the written agreement, sample-message and adapter-test evi
 For the current Operator Screen path, proposed site coordinates, stand-in estimates and issue #59 blockers, see [Operator Screen integration readiness](operator-screen-integration.md).
 
 For the current ground-side command and ACK matrix and issue #56 integration gaps, see [ground command routing investigation](ground-command-routing-56.md).
+
+Update 2026-12-03: Team 1 confirmed it runs on the ground station (D-30), adopted our envelope, and forwards ABORT, CHANGE_DESTINATION and RETURN_TO_ORIGIN to our Payload Controller (D-28). GEN-003 was demonstrated in Team 1's integration build (`docs/evidence/GEN-003-team1-environment.md`).
