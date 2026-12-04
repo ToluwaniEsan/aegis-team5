@@ -171,7 +171,7 @@ export function RouteNavigation() {
                 <span>
                   {nav.progress_pct === null
                     ? "Unavailable"
-                    : `${nav.progress_pct} %`}
+                    : `${nav.progress_pct.toFixed(1)} %`}
                 </span>
               </div>
               <div className="route-progress-track">

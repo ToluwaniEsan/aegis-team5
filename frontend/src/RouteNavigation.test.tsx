@@ -25,13 +25,37 @@ it("test_OI_012_idle_and_travelling_snapshots", () => {
   rerender(<RouteNavigation />);
   expect(screen.getByText("FOB Alpha")).toBeTruthy();
   expect(screen.getByText("Outpost Bravo")).toBeTruthy();
-  expect(screen.getByText("46 %")).toBeTruthy();
+  expect(screen.getByText("46.0 %")).toBeTruthy();
   expect(screen.getByText("07:40")).toBeTruthy();
   expect(screen.getByText("Moving")).toBeTruthy();
   expect(screen.getByText("8.0 m/s")).toBeTruthy();
   expect(container.querySelector(".route-travelled")).toBeTruthy();
   expect(container.querySelector(".route-vehicle")).toBeTruthy();
 });
+
+it.each([
+  [2.2594352731869485, "2.3 %"],
+  [0, "0.0 %"],
+  [100, "100.0 %"],
+])(
+  "test_OI_012_progress_label_formats_%s_without_losing_precision",
+  (progress, label) => {
+    useScreenStore.setState({
+      snapshot: {
+        ...travelling,
+        nav: { ...travelling.nav, progress_pct: progress, stale: true },
+      },
+    });
+    const { container } = render(<RouteNavigation />);
+    expect(screen.getByText(label)).toBeTruthy();
+    expect(container.querySelector(".navigation-stale")).toBeTruthy();
+    expect(
+      container.querySelector<HTMLElement>(".route-progress-track > div")?.style
+        .width,
+    ).toBe(`${progress}%`);
+    expect(useScreenStore.getState().snapshot?.nav.progress_pct).toBe(progress);
+  },
+);
 
 it("test_OI_012_blocked_notice_draws_old_route_cross_and_caution", () => {
   const blocked = {
@@ -109,6 +133,10 @@ it("test_OI_012_missing_route_position_and_measurements_are_unavailable", () => 
   expect(screen.getByText("Route unavailable")).toBeTruthy();
   expect(screen.getByText("Stopped")).toBeTruthy();
   expect(screen.getAllByText("Unavailable").length).toBeGreaterThan(0);
+  expect(container.querySelector(".route-progress span")?.textContent).toBe(
+    "Unavailable",
+  );
+  expect(container.querySelector(".route-progress-track > div")).toBeNull();
   expect(screen.getByText("Speed unavailable")).toBeTruthy();
   expect(container.querySelector(".route-vehicle")).toBeNull();
 });
