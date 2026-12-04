@@ -2,11 +2,11 @@
 
 | Requirement | Status and evidence needed |
 |---|---|
-| OI-014 | Open pending Sprint 5 scheduling and execution. See the [usability protocol](OI-014-usability-protocol.md). |
+| None | All five manual-evidence requirements are signed off. |
 
 ## Closed on 2026-12-03
 
-AEG-509 (release energy analysis), OI-018 (grayscale review), GEN-003 (run in Team 1's integration build) and ENV-001 (laptop run) were signed off by Toluwani Esan. See `tools/manual_evidence.csv` and the evidence files in this folder.
+AEG-509 (release energy analysis), OI-018 (grayscale review), GEN-003 (run in Team 1's integration build) and ENV-001 (laptop run) were signed off by Toluwani Esan. OI-014 was signed off the same day on an informal outside review; the timed usability protocol was not run (see [OI-014 informal review](OI-014-informal-review.md)). See `tools/manual_evidence.csv` and the evidence files in this folder.
 
 ## Traceability discrepancy (resolved 2026-11-22)
 
