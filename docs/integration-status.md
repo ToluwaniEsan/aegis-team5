@@ -12,3 +12,5 @@ Status as of 2026-11-21, based on the repository's draft [interface sheet](team5
 For each team, retain the written agreement, sample-message and adapter-test evidence, and the live IRON HAWK report as described in the integration procedure. A stand-in run does not establish a real-team integration result. The [risk register](risk-register.md) tracks the associated open risks.
 
 For the current Operator Screen path, proposed site coordinates, stand-in estimates and issue #59 blockers, see [Operator Screen integration readiness](operator-screen-integration.md).
+
+For the current ground-side command and ACK matrix and issue #56 integration gaps, see [ground command routing investigation](ground-command-routing-56.md).

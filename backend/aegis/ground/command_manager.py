@@ -64,6 +64,7 @@ class CommandManager:
         self.ack_ground_alert = ack_ground_alert
         self.on_fault_ack = on_fault_ack
         self._ack_fault_commands: dict[str, str] = {}
+        self._fault_ack_applied: set[str] = set()
         self.active: Mission | None = None
         self.queue: list[Mission] = []
         self.missions: dict[str, Mission] = {}
@@ -379,7 +380,14 @@ class CommandManager:
         self._log_command(view)
         self._timers[command_id] = asyncio.create_task(self._timeout(command_id))
         for env in envelopes:
-            await self.bus.publish(env)
+            try:
+                await self.bus.publish(env)
+            except (ValueError, TypeError) as exc:
+                # A publisher can fail after delivery; do not let handle() turn
+                # that uncertainty into a local refusal claiming nothing was sent.
+                raise RuntimeError(
+                    "Command publication failed; delivery is uncertain"
+                ) from exc
         return command_id
 
     def _log_command(self, view: CommandView) -> None:
@@ -488,11 +496,19 @@ class CommandManager:
             or (env.corr_id, env.src) not in self._recipients[command_id]
         ):
             return
+        if self.commands[command_id].state == "COMPLETED":
+            self._seen_acks.add(env.msg_id)
+            return
         if env.body.result == "REJECTED":
             await self._transition(command_id, "FAILED", env.body.reason)
         elif env.body.result == "COMPLETED":
-            if command_id in self._ack_fault_commands and self.on_fault_ack is not None:
+            if (
+                command_id in self._ack_fault_commands
+                and command_id not in self._fault_ack_applied
+                and self.on_fault_ack is not None
+            ):
                 await self.on_fault_ack(self._ack_fault_commands[command_id])
+                self._fault_ack_applied.add(command_id)
             self._completed[command_id].add((env.corr_id, env.src))
             if self._completed[command_id] == self._recipients[command_id]:
                 await self._transition(command_id, "COMPLETED")
