@@ -2,9 +2,11 @@
 
 | Requirement | Status and evidence needed |
 |---|---|
-| AEG-509 | Open pending Solomon's release-energy analysis for the current payload. Attach the calculation and supporting simulator log once available. |
-| GEN-003 | Open pending Team 1's environment details and an end-to-end demonstration in that environment. Retain the run report and environment specifications. |
 | OI-014 | Open pending Sprint 5 scheduling and execution. See the [usability protocol](OI-014-usability-protocol.md). |
+
+## Closed on 2026-12-03
+
+AEG-509 (release energy analysis), OI-018 (grayscale review), GEN-003 (run in Team 1's integration build) and ENV-001 (laptop run) were signed off by Toluwani Esan. See `tools/manual_evidence.csv` and the evidence files in this folder.
 
 ## Traceability discrepancy (resolved 2026-11-22)
 

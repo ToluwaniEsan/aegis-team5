@@ -1,6 +1,6 @@
 requirement,evidence file,checked by,date,result
-AEG-509,docs/evidence/open-verification.md,,,
+AEG-509,docs/evidence/AEG-509-release-energy-analysis.md,Toluwani Esan,2026-12-03,PASS
 OI-014,docs/evidence/OI-014-usability-protocol.md,,,
-OI-018,docs/evidence/OI-018-grayscale-review.md,,,
-GEN-003,docs/evidence/open-verification.md,,,
-ENV-001,docs/evidence/ENV-001-laptop-demo.md,,,
+OI-018,docs/evidence/OI-018-grayscale-review.md,Toluwani Esan,2026-12-03,PASS
+GEN-003,docs/evidence/GEN-003-team1-environment.md,Toluwani Esan,2026-12-03,PASS
+ENV-001,docs/evidence/ENV-001-laptop-demo.md,Toluwani Esan,2026-12-03,PASS

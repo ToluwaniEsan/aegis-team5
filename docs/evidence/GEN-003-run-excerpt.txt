@@ -1,0 +1,20 @@
+test_actual_payload_release_creates_real_I9_and_completes_team1 ... Mission state: VALIDATING
+test_real_public_estop_handler_uses_one_command_path ... ok
+test_actual_payload_release_creates_real_I9_and_completes_team1 ... Mission state: VALIDATING
+test_actual_payload_release_creates_real_I9_and_completes_team1 ... Mission state: VALIDATING
+PASS: actual Team 5 release -> TCP LinkPort -> Team 3 CRC/RF ->
+SCOPE: delivery evidence over RF, not every command or all-five live runtime
+Ran 4 tests in 6.469s
+OK
+test_long_form_real_navigation_mobility_and_payload_release ... PASS: IRON HAWK script with actual Teams 1, 2, 4, 5 release
+SCOPE: Team 3 link and predeparture Team 5 payload remain stand-ins
+Ran 1 test in 0.536s
+OK
+test_iron_hawk_runs_continuously_over_real_team3_link ... Team 3 vehicle link states: RECOVERING -> NORMAL -> DEGRADED -> LOST -> RECOVERING -> NORMAL
+carrier stats: {'sent': 1219, 'retransmits': 5, 'acked': 90, 'gave_up': 0, 'received': 1192, 'duplicates': 3, 'refused_rx': 0, 'refused_tx': 0, 'reordered_held': 46, 'routine_stale_dropped': 0, 'gaps_skipped': 0, 'acks_refused': 0, 'commands_sent': 13, 'command_retries': 0}
+critical t1 frames delivered in order: 18/18; routine frames not delivered (best effort): 35/772
+Team 2 -> Team 1 transit: max 49 ticks (9.8 s)
+PASS: full IRON HAWK over Team 3 real radios, both directions, whole run
+SCOPE: simulation only; demo operator credential; proposed Team 3 payload commands; transport receipts are not execution ACKs
+Ran 1 test in 404.859s
+OK
