@@ -12,3 +12,5 @@ Status as of 2026-11-21, based on the repository's draft [interface sheet](team5
 For each team, retain the written agreement, sample-message and adapter-test evidence, and the live IRON HAWK report as described in the integration procedure. A stand-in run does not establish a real-team integration result. The [risk register](risk-register.md) tracks the associated open risks.
 
 For the current Operator Screen path, proposed site coordinates, stand-in estimates and issue #59 blockers, see [Operator Screen integration readiness](operator-screen-integration.md).
+
+Update 2026-12-03: Team 1 confirmed it runs on the ground station (D-30), adopted our envelope, and forwards ABORT, CHANGE_DESTINATION and RETURN_TO_ORIGIN to our Payload Controller (D-28). GEN-003 was demonstrated in Team 1's integration build (`docs/evidence/GEN-003-team1-environment.md`).
