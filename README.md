@@ -1,92 +1,108 @@
-# Project AEGIS · Team 5: Payload & Operator Interface
+# Project AEGIS · Team 5: Payload and Operator Interface
 
-Team 5's subsystem for **Project AEGIS** (Autonomous Expeditionary Ground Support System), the AAMU Senior Problem class project. We own payload delivery, the operator screen, and the operator's command and alert flow.
+Team 5's payload controller, ground station, and Operator Screen for Project AEGIS. The default run uses stand-ins for Teams 1–4; it is not a real-team integration run.
 
-**Team:** Olasubomi Awodipe, Toluwani Esan, Mercy Akinyemi, Solomon Agyire, Emmanuel Aina, Zizwe Mtonga
+## Prerequisites
 
-**Sprint 4 builders:** Zizwe Mtonga (vehicle software and plumbing) and Emmanuel Aina (ground application and Operator Screen).
+- Git, Python **3.11 or newer**, and Node.js **22.12 or newer** with npm. CI uses Python 3.11 and Node 22; the locked Vite version requires Node 22.12+ on that release line.
+- A terminal and a browser. Playwright browser binaries are needed only for browser checks.
 
-## Builders: start here
+## First-time setup and quick start
 
-| Builder | Your file | What you build |
-|---|---|---|
-| Zizwe | [`HANDOFF-ZIZWE.md`](HANDOFF-ZIZWE.md) | Payload Controller and safety interlocks, simulator, Event Buffer, bus and link, Team 2, 3 and 4 stand-ins, permissions, Fault Injector |
-| Emmanuel | [`HANDOFF-EMMANUEL.md`](HANDOFF-EMMANUEL.md) | Command Manager, Status Monitor, Alert Manager, Mission Log, UI server, scenario runner, Team 1 stand-in, the Operator Screen, CI |
+From the directory where you want the clone:
 
-1. Open your handoff file. Paste its kickoff prompt into your coding agent.
-2. The agent asks your open questions from [`docs/decisions.md`](docs/decisions.md) first. Answer them before it writes any code.
-3. Give the agent one task at a time. Review every pull request; the other builder approves it.
-
-Every coding agent follows [`AGENTS.md`](AGENTS.md); `CLAUDE.md` points Claude Code at it.
-
-## Run it and demo a mission
-
-You need Python 3.11+ and Node 22. Build the screen once, then start everything with one command:
-
-```bash
-cd frontend && npm install && npm run build && cd ..
-cd backend && python -m venv .venv
-source .venv/bin/activate          # Windows: .venv\Scripts\activate
-pip install -e ".[dev]"
-python -m aegis.run_all             # ground + link + vehicle + stand-ins for Teams 1 to 4
+```sh
+git clone https://github.com/ToluwaniEsan/aegis-team5.git
+cd aegis-team5
 ```
 
-Open two browser windows (a second monitor works best):
+From the repository root, install and build the screen. Do not set `VITE_MOCK=1` for this build: the backend serves these built files.
 
-| Window | Address | Who uses it |
-|---|---|---|
-| Operator Screen | http://localhost:8080 | The operator. Click **Start operator console** (it unlocks the alarm sound). |
-| Test panel | http://localhost:8080/test | The presenter or instructor, to trigger events and faults live. Only available while `test_mode: true` in `config/config.yaml`. |
+```sh
+cd frontend
+npm ci
+npm run build
+cd ..
+```
 
-**A full mission (the CDR demo):**
-1. Operator Screen: **New mission** → pick origin and destination, weight 226.8 to 1000 kg, dimensions within 60 × 40 × 40 cm → **Assign mission**. The payload goes LOADED → SECURED.
-2. Test panel: **Depart**. The Team 2 stand-in waits for this on purpose (`standins.nav.auto_depart: false`), so scenarios and demos control when the trip starts. The payload goes TRAVELLING → AT_DESTINATION.
-3. Operator Screen: **Release payload** → confirm in the dialog. The payload goes RELEASED → DELIVERED, and the delivery confirmation appears bottom right.
+From the repository root, set up the backend and start the system:
 
-Faults to show from the test panel: **Inject shift** (payload moves, HELD), **Start outage** (link loss), **Set battery**, **Block route**.
+```sh
+cd backend
+python3 -m venv .venv
+source .venv/bin/activate
+python -m pip install -e ".[dev]"
+python -m aegis.run_all
+```
 
-**Automated checks:** `pytest` in `backend/`; `npm run test`, `npm run lint` and `npm run test:layout` in `frontend/`; and the full IRON HAWK scenario: `python -m aegis.testing.scenario_runner scenarios/iron_hawk.yaml --fast` from `backend/`.
+On Windows, activate the virtual environment with `.venv\Scripts\activate` in Command Prompt or `.venv\Scripts\Activate.ps1` in PowerShell; use the Python command available on your system.
 
-**Verification report:** after those runs, `python tools/verification_report.py` from the repo root writes `reports/verification.md`, one row per requirement with its evidence and result. CI builds it on every merge. Human-checked requirements are signed off in `tools/manual_evidence.csv` (see `tools/README.md`).
+Open **http://localhost:8080** at 1366 × 768 and click **Start operator console**. The launcher starts the ground, vehicle, and link processes, including the Team 1–4 stand-ins. Press **Ctrl+C** in the launcher terminal to stop them. The screen and `/ws` are served by the ground process on port 8080; the link uses ports 7101 and 7102 by default.
 
-## Build plan
+Settings live in [`config/config.yaml`](config/config.yaml), including ports, places, limits, stand-in behavior, and `test_mode`. No environment variables or secrets are required for the default run. Optionally set `AEGIS_CONFIG` to the absolute path of another valid settings file. Changes to agreed configuration values follow [`docs/decisions.md`](docs/decisions.md).
 
-| File | What it covers |
-|---|---|
-| [`docs/00-build-plan-guide.md`](docs/00-build-plan-guide.md) | How the plan pack fits together |
-| [`docs/01-system-overview.md`](docs/01-system-overview.md) | What we build, how it runs, tech, repo layout, who builds what, phases, handoffs, cut list |
-| [`docs/02-contracts.md`](docs/02-contracts.md) | Messages I1 to I9, payload state machine, command rules, fault catalog, screen data format. **The source of truth.** |
-| [`docs/03-workstream-A-vehicle.md`](docs/03-workstream-A-vehicle.md) | Tasks A0 to A9 (Zizwe) |
-| [`docs/04-workstream-B-ground-integration.md`](docs/04-workstream-B-ground-integration.md) | Tasks B0 to B16 (split between both builders) |
-| [`docs/05-workstream-C-operator-screen.md`](docs/05-workstream-C-operator-screen.md) | Design tokens, layout, tasks C0 to C12 (Emmanuel) |
-| [`docs/06-integration-and-test.md`](docs/06-integration-and-test.md) | Connecting Teams 1 to 4, scenario format, IRON HAWK, verification evidence, CDR, TRR and demo checklists |
-| [`docs/decisions.md`](docs/decisions.md) | Open questions each builder answers first, and the answers |
-| [`docs/team5-interface-sheet.md`](docs/team5-interface-sheet.md) | Team 5's side of every interface: messages we send and expect, rates, assumed values |
-| [`docs/risk-register.md`](docs/risk-register.md) | Risk register, updated for CDR |
-| [`docs/sprint-5-6-plan.md`](docs/sprint-5-6-plan.md) | Remaining tasks per builder for Sprint 5 (TRR) and Sprint 6 (final demo and SVR) |
-| [`config/config.yaml`](config/config.yaml) | Every limit and timing value |
-| [`backend/scenarios/iron_hawk.yaml`](backend/scenarios/iron_hawk.yaml) | The full IRON HAWK scenario, tied to requirement IDs |
-| [`design/`](design/) | Operator screen reference image, its HTML source and the bundled fonts |
+## Run a mission with stand-ins
 
-## Sprint 3 background
+1. On the screen, click **New mission**, select different origin and destination places, enter a priority, weight and dimensions within the displayed limits, then click **Assign mission**. Wait for the payload to become SECURED.
+2. Open **http://localhost:8080/test** in another window and click **Depart**. The navigation stand-in waits for this action by default (`standins.nav.auto_depart: false`). Wait for arrival.
+3. On the screen, click **Release payload**, review the confirmation, and confirm. The payload progresses to DELIVERED and the delivery confirmation appears.
 
-| File | What it covers |
-|---|---|
-| [`docs/design-decisions.md`](docs/design-decisions.md) | Sprint 3 trade studies, key decisions, and the finalized values |
-| [`docs/requirements.md`](docs/requirements.md) | Requirements Traceability Matrix: every AEG, OI, GEN and ENV requirement |
-| [`docs/interfaces.md`](docs/interfaces.md) | Interfaces I1–I9 with the other teams, plus the change-control checklist |
-| [`docs/architecture.md`](docs/architecture.md) | The subsystem parts and what each one owns (layout replaced by doc 01) |
-| [`docs/process.md`](docs/process.md) | Sprint schedule, Definition of Done, Git conventions |
-| [`docs/sprint3-prototype.html`](docs/sprint3-prototype.html) | The Sprint 3 operator screen prototype. Download it and open it in a browser. |
+The `/test` page and `POST /api/test/inject` are available only when `test_mode: true`; the checked-in configuration enables them. It also provides fault and link injection controls. A payload shift produces an unsecured warning; it does not by itself put the payload in HELD. See the [integration readiness notes](docs/operator-screen-integration.md) for the stand-in limitations.
 
-## Sources
+To run an **automated** scenario instead of operating the screen, stop the running launcher first so its ports are free. From `backend/` with the virtual environment active:
 
-- **Team 5 design document:** [Senior Problems FA25 (Google Doc)](https://docs.google.com/document/d/1AkvFVlgxawBSdeIX2vr46VWBIyyHWSFhRqhPwL4LBxo/edit). Access is limited to people the doc is shared with; ask Olasubomi if you can't open it.
-- Project AEGIS Student Project Handbook (provided by the instructor)
+```sh
+python -m aegis.testing.scenario_runner scenarios/iron_hawk_short.yaml --fast
+python -m aegis.testing.scenario_runner scenarios/iron_hawk.yaml --fast
+```
 
-## Working rules
+The first is the short smoke scenario; the second is full IRON HAWK. Each starts and stops its own single-process stand-in system with a controlled clock. For `--live`, start a separate system with an explicit `--run-id`, then pass the same ID to the scenario runner; see [integration and testing](docs/06-integration-and-test.md).
 
-- Branches: `feature/<TASK-ID>-short-name`, for example `feature/A4-payload-controller`. Merge to `main` at least once a day.
-- PR titles: `[A4][AEG-506] Block release while moving`. The other builder reviews.
-- Tests are named by requirement: `test_AEG_506_release_refused_while_moving`.
-- Update the Code, Test and Status columns in `docs/requirements.md` as work finishes.
+## Other modes
+
+- **Frontend development with the backend:** start `python -m aegis.run_all` from `backend/` in one terminal. In a second terminal, from `frontend/`, run `AEGIS_GROUND_URL=http://127.0.0.1:8080 npm run dev` and open the URL Vite prints (normally http://localhost:5173). Vite proxies `/ws` and `/api` to the ground server. Leave `VITE_MOCK` unset.
+- **Mock screen:** from `frontend/`, run `VITE_MOCK=1 npm run dev` and open Vite's URL. The development fixture selector and rotating snapshots need no backend; they do not exercise real commands or integration. Stop Vite with Ctrl+C.
+- **Single-process stand-ins:** from `backend/` with the virtual environment active, run `python -m aegis.run_all --single-process`. The screen is still at http://localhost:8080. Stop it with Ctrl+C.
+- **Real external teams:** an integrated-system mode is not yet implemented. Team 1/3 transport, approved command paths, and real-system validation remain open; see [integration status](docs/integration-status.md) and [Operator Screen readiness](docs/operator-screen-integration.md).
+
+## Verification and evidence
+
+From `backend/` with the virtual environment active:
+
+```sh
+python -m pytest
+python -m ruff check .
+python -m ruff format --check .
+```
+
+From `frontend/`:
+
+```sh
+npm run test
+npm run lint
+npm run build
+npx playwright install chromium
+npm run test:layout
+```
+
+On Linux, Playwright may also require system packages: `npx playwright install --with-deps chromium`. The layout suite starts its own Vite server on port 4173. To retain Playwright JSON for the verification report, run `PLAYWRIGHT_JSON_OUTPUT_NAME=reports/playwright.json npm run test:layout -- --reporter=line,json` from `frontend/`.
+
+Runtime JSON Lines logs go to `logs/` at the repository root by default. Pytest and scenario reports go to `backend/reports/`; Playwright output goes to `frontend/test-results/`, and grayscale captures go to `reports/grayscale/`. From the repository root, `python tools/verification_report.py` writes `reports/verification.md` and `.csv` using the available inputs. See [`tools/README.md`](tools/README.md) for inputs and limitations; automated results do not replace human acceptance.
+
+## Troubleshooting
+
+- **Import or command not found:** activate `backend/.venv` in the current terminal and run backend commands from `backend/`. Reinstall with `python -m pip install -e ".[dev]"` there if needed.
+- **Screen missing at port 8080:** run `npm ci` and `npm run build` from `frontend/`, then restart the backend. The backend serves `frontend/dist`.
+- **Port already in use:** stop the other launcher, scenario runner, or Vite instance; check `network` ports in `config/config.yaml`. Fast scenarios start their own server.
+- **Screen disconnected from ground:** check the backend is running and that the browser uses port 8080, or set `AEGIS_GROUND_URL` when using Vite. The screen's WebSocket disconnection is separate from a simulated Team 3 link outage.
+- **Playwright browser missing:** run `npx playwright install chromium` from `frontend/` and, on Linux if needed, install its system dependencies as above.
+
+## Project documents
+
+- [System overview](docs/01-system-overview.md), [contracts](docs/02-contracts.md), and [build plan guide](docs/00-build-plan-guide.md)
+- Builder handoffs: [Emmanuel](HANDOFF-EMMANUEL.md) and [Zizwe](HANDOFF-ZIZWE.md); agent rules: [AGENTS.md](AGENTS.md)
+- Workstreams: [vehicle](docs/03-workstream-A-vehicle.md), [ground integration](docs/04-workstream-B-ground-integration.md), and [Operator Screen](docs/05-workstream-C-operator-screen.md)
+- [Integration and test](docs/06-integration-and-test.md), [interface sheet](docs/team5-interface-sheet.md), [decisions](docs/decisions.md), [risk register](docs/risk-register.md), and [Sprint 5–6 plan](docs/sprint-5-6-plan.md)
+- [Design reference](design/) and [scenario files](backend/scenarios/)
+- Sprint 3 background: [architecture](docs/architecture.md), [requirements](docs/requirements.md), [interfaces](docs/interfaces.md), and [design decisions](docs/design-decisions.md)
+- [Team 5 design document](https://docs.google.com/document/d/1AkvFVlgxawBSdeIX2vr46VWBIyyHWSFhRqhPwL4LBxo/edit) (sharing access required)
