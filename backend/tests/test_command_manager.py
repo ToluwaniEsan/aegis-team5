@@ -503,3 +503,286 @@ async def test_OI_001_configured_places_flow_from_snapshot_to_command_envelopes(
         body = bus.last(name).body
         assert body.origin.model_dump() == origin.model_dump()
         assert body.destination.model_dump() == destination.model_dump()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("name", "state", "args", "destinations", "priority"),
+    [
+        ("assign_mission", "EMPTY", None, {"vehicle.payload_controller"}, 1),
+        ("release", "AT_DESTINATION", {}, {"vehicle.payload_controller"}, 1),
+        (
+            "ack_fault",
+            "HELD",
+            {"alert_id": "f553e5d1-cba3-4295-aaf1-0c6fbd4254c2"},
+            {"vehicle.payload_controller"},
+            1,
+        ),
+        (
+            "update_payload",
+            "SECURED",
+            {
+                "declared_mass_kg": 800,
+                "dims_cm": {"length": 50, "width": 30, "height": 20},
+            },
+            {"vehicle.payload_controller"},
+            1,
+        ),
+        ("abort", "TRAVELLING", {}, {"vehicle.payload_controller", "team2.nav"}, 1),
+        (
+            "return_to_origin",
+            "TRAVELLING",
+            {},
+            {"vehicle.payload_controller", "team2.nav"},
+            1,
+        ),
+        (
+            "change_destination",
+            "TRAVELLING",
+            {"destination_id": "OP_CHARLIE"},
+            {"vehicle.payload_controller", "team2.nav"},
+            1,
+        ),
+        (
+            "estop",
+            "HELD",
+            {},
+            {"vehicle.payload_controller", "team2.nav", "team4.power"},
+            0,
+        ),
+    ],
+)
+async def test_OI_006_supported_commands_keep_validated_envelope_and_recipients(
+    harness, name, state, args, destinations, priority
+):
+    from aegis.common.envelope import parse
+    from aegis.common.ui_models import AlertView
+
+    manager, _, bus, clock, _, log = harness
+    if name not in {"assign_mission", "estop"}:
+        assigned = await manager.handle(command("assign_mission", mission_args()))
+        assert assigned.accepted
+    if name == "ack_fault":
+        manager.alerts_for = lambda: [
+            AlertView(
+                alert_id=args["alert_id"],
+                code="ESTOP_ACTIVE",
+                severity="CRITICAL",
+                title="Stop",
+                source="Payload",
+                recommended_action="Check",
+                raised_at="2026-11-19T12:00:00.000Z",
+                acknowledged=False,
+                active=True,
+            )
+        ]
+    await set_status(
+        bus, clock, state, manager.active.mission_id if manager.active else None
+    )
+    result = await manager.handle(
+        command(name, mission_args() if args is None else args, True)
+    )
+    assert result.accepted, result.reason
+    env = bus.last(f"cmd.{name}")
+    assert str(env.msg_id) == result.command_id
+    assert env.src == "ground.command_manager"
+    assert set(env.dst) == destinations
+    assert env.priority == priority
+    assert parse(env.model_dump_json()) == env
+    assert any(
+        record["env"]["msg_id"] == str(env.msg_id) for record in log.of("msg.sent")
+    )
+    if name == "assign_mission":
+        assert set(bus.last("nav.assign").dst) == {"team2.nav"}
+
+
+@pytest.mark.asyncio
+async def test_OI_006_duplicate_out_of_order_and_wrong_ack_cannot_complete_early(
+    harness,
+):
+    manager, _, bus, clock, _, log = harness
+    await set_status(bus, clock, "TRAVELLING")
+    result = await manager.handle(command("abort", confirmed=True))
+    env = bus.last("cmd.abort")
+    team2_done = make_ack(env, "team2.nav", "COMPLETED", clock)
+    await bus.inject(team2_done)
+    await bus.inject(team2_done)
+    await bus.inject(make_ack(env, "vehicle.payload_controller", "RECEIVED", clock))
+    await bus.inject(make_ack(env, "team4.power", "COMPLETED", clock))
+    unrelated = make("cmd.abort", "ground.command_manager", {}, clock)
+    await bus.inject(
+        make_ack(unrelated, "vehicle.payload_controller", "COMPLETED", clock)
+    )
+    assert manager.commands[result.command_id].state == "RECEIVED"
+    assert (
+        len(
+            [r for r in log.of("cmd.lifecycle") if r["command"]["state"] == "COMPLETED"]
+        )
+        == 0
+    )
+    vehicle_done = make_ack(env, "vehicle.payload_controller", "COMPLETED", clock)
+    await bus.inject(vehicle_done)
+    assert manager.commands[result.command_id].state == "COMPLETED"
+    await bus.inject(make_ack(env, "team2.nav", "RECEIVED", clock))
+    await bus.inject(vehicle_done)
+    assert manager.commands[result.command_id].state == "COMPLETED"
+    assert (
+        len(
+            [r for r in log.of("cmd.lifecycle") if r["command"]["state"] == "COMPLETED"]
+        )
+        == 1
+    )
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("failure", [OSError, ValueError, TypeError])
+async def test_OI_009_publish_failure_remains_uncertain_and_never_resends(
+    harness, monkeypatch, failure
+):
+    manager, _, bus, clock, cfg, _ = harness
+    attempts = []
+    publish = bus.publish
+
+    async def failed_publish(env):
+        attempts.append(env)
+        await publish(env)
+        raise failure("transport unavailable")
+
+    monkeypatch.setattr(bus, "publish", failed_publish)
+    with pytest.raises((OSError, RuntimeError)):
+        await manager.handle(command("estop"))
+    assert len(attempts) == 1
+    command_id = str(attempts[0].msg_id)
+    assert manager.commands[command_id].state == "SENT"
+    await settle()
+    clock.advance(cfg.timing.command_timeout_s)
+    await settle()
+    assert manager.commands[command_id].state == "FAILED"
+    assert len(attempts) == 1
+    assert len(bus.sent("cmd.estop")) == 1
+
+
+def test_OI_004_unapproved_command_names_fail_validation():
+    from pydantic import ValidationError
+
+    for name in ("start", "hold", "resume", "cancel"):
+        with pytest.raises(ValidationError):
+            command(name)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("timeout_first", [False, True])
+async def test_OI_006_terminal_fault_ack_does_not_repeat_callback(
+    harness, timeout_first
+):
+    from aegis.common.ui_models import AlertView
+
+    manager, _, bus, clock, cfg, _ = harness
+    alert_id = "f553e5d1-cba3-4295-aaf1-0c6fbd4254c2"
+    manager.alerts_for = lambda: [
+        AlertView(
+            alert_id=alert_id,
+            code="ESTOP_ACTIVE",
+            severity="CRITICAL",
+            title="Stop",
+            source="Payload",
+            recommended_action="Check",
+            raised_at="2026-11-19T12:00:00.000Z",
+            acknowledged=False,
+            active=True,
+        )
+    ]
+    calls = []
+
+    async def acknowledge(fault_id):
+        calls.append(fault_id)
+
+    manager.on_fault_ack = acknowledge
+    await set_status(bus, clock, "HELD")
+    result = await manager.handle(command("ack_fault", {"alert_id": alert_id}))
+    assert result.accepted
+    env = bus.last("cmd.ack_fault")
+    if timeout_first:
+        await settle()
+        clock.advance(cfg.timing.command_timeout_s)
+        await settle()
+        assert manager.commands[result.command_id].state == "FAILED"
+    first = make_ack(env, "vehicle.payload_controller", "COMPLETED", clock)
+    second = make_ack(env, "vehicle.payload_controller", "COMPLETED", clock)
+    assert first.msg_id != second.msg_id
+    await bus.inject(first)
+    await bus.inject(second)
+    await bus.inject(first)
+    assert calls == [alert_id]
+    assert manager.commands[result.command_id].state == (
+        "FAILED" if timeout_first else "COMPLETED"
+    )
+
+
+@pytest.mark.asyncio
+async def test_OI_013_failed_fault_ack_callback_can_be_retried(harness):
+    from aegis.common.ui_models import AlertView
+
+    manager, _, bus, clock, _, _ = harness
+    alert_id = "f553e5d1-cba3-4295-aaf1-0c6fbd4254c2"
+    manager.alerts_for = lambda: [
+        AlertView(
+            alert_id=alert_id,
+            code="ESTOP_ACTIVE",
+            severity="CRITICAL",
+            title="Stop",
+            source="Payload",
+            recommended_action="Check",
+            raised_at="2026-11-19T12:00:00.000Z",
+            acknowledged=False,
+            active=True,
+        )
+    ]
+    calls = []
+
+    async def acknowledge(fault_id):
+        calls.append(fault_id)
+        if len(calls) == 1:
+            raise RuntimeError("temporary acknowledgement failure")
+
+    manager.on_fault_ack = acknowledge
+    await set_status(bus, clock, "HELD")
+    result = await manager.handle(command("ack_fault", {"alert_id": alert_id}))
+    ack = make_ack(
+        bus.last("cmd.ack_fault"), "vehicle.payload_controller", "COMPLETED", clock
+    )
+    with pytest.raises(RuntimeError, match="temporary"):
+        await manager.handle_ack(ack)
+    await manager.handle_ack(ack)
+    await manager.handle_ack(ack)
+    assert calls == [alert_id, alert_id]
+    assert manager.commands[result.command_id].state == "COMPLETED"
+
+
+@pytest.mark.asyncio
+async def test_OI_019_repeated_estop_presses_are_distinct_commands(harness):
+    manager, _, bus, _, _, _ = harness
+    first = await manager.handle(command("estop"))
+    second = await manager.handle(command("estop"))
+    sent = bus.sent("cmd.estop")
+    assert first.accepted and second.accepted
+    assert len(sent) == 2 and sent[0].msg_id != sent[1].msg_id
+    assert [str(env.msg_id) for env in sent] == [first.command_id, second.command_id]
+    assert all(env.priority == 0 for env in sent)
+
+
+@pytest.mark.asyncio
+async def test_OI_019_estop_requires_all_application_acks_not_transport_ack(harness):
+    manager, _, bus, clock, _, log = harness
+    result = await manager.handle(command("estop"))
+    env = bus.last("cmd.estop")
+    transport_ack = make_ack(env, "vehicle.payload_controller", "COMPLETED", clock)
+    transport_ack = transport_ack.model_copy(update={"src": "team3.link"})
+    await manager.handle_ack(transport_ack)
+    assert manager.commands[result.command_id].state == "SENT"
+    assert log.of("bus.invalid")
+    for src in ("team4.power", "team2.nav"):
+        await bus.inject(make_ack(env, src, "COMPLETED", clock))
+        assert manager.commands[result.command_id].state == "RECEIVED"
+    await bus.inject(make_ack(env, "vehicle.payload_controller", "COMPLETED", clock))
+    assert manager.commands[result.command_id].state == "COMPLETED"

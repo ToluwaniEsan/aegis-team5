@@ -1,0 +1,30 @@
+# Ground command routing investigation — issue #56
+
+Status: partial preparation against the current Team 5 contract, not proof of real cross-team delivery. [#54](https://github.com/ToluwaniEsan/aegis-team5/issues/54) contains unresolved routing and E-STOP proposals; [#55](https://github.com/ToluwaniEsan/aegis-team5/issues/55) tracks their contract-change process. Team 1's `Goodluck07/Project-AEGIS` repository returned 404 through the available Git and GitHub connector credentials, so its current instructions, wrapper catalogue, forwarding implementation, acknowledgement return path, and duplicate suppression could not be independently inspected. A 404 does not establish whether the repository is private or absent.
+
+## Command matrix
+
+In every row the Team 5 sender is `ground.command_manager`; no approved real Team 3 adapter is present. “Proposed” wrapper names below are reported by [#56](https://github.com/ToluwaniEsan/aegis-team5/issues/56), not verified or approved implementations. All application acknowledgements in the existing Team 5 contract return to `ground.command_manager`; the real Team 3/Team 1 return path is unknown. Team 1 forwarding is unverified for all rows, and #54's proposal is not an approved routing change.
+
+| Team 5 command | Team 3 wrapper reported in #56 | Required recipients under current Team 5 contract | Current gap and owner |
+|---|---|---|---|
+| `cmd.assign_mission` | `ASSIGN_PAYLOAD` proposed, full envelope as `t5` | `vehicle.payload_controller`; separate `nav.assign` envelope to `team2.nav` | Team 3 and integration-repository owners must validate the wrapper and ACK path; Team 1 and Team 2 must agree on navigation forwarding. |
+| `cmd.release` | `RELEASE_PAYLOAD` proposed, full envelope as `t5` | `vehicle.payload_controller` | Team 3 and integration-repository owners must validate the wrapper, receipt and ACK path. |
+| `cmd.ack_fault` | No approved wrapper identified | `vehicle.payload_controller` | Team 3 and integration-repository owners must provide and validate a fault-ack path; otherwise integrated E-STOP recovery is not established. |
+| `cmd.update_payload` | No approved wrapper identified | `vehicle.payload_controller` | Team 3 and integration-repository owners must provide and validate the path and completion ACK. |
+| `cmd.abort` | No approved wrapper identified | `vehicle.payload_controller`, `team2.nav` | Team 1 and Team 3 must agree forwarding while retaining both recipients; a Team 2-only cancel is insufficient. |
+| `cmd.return_to_origin` | No approved wrapper identified | `vehicle.payload_controller`, `team2.nav` | Team 1 and Team 3 must agree forwarding and demonstrate both application ACKs. |
+| `cmd.change_destination` | No approved wrapper identified | `vehicle.payload_controller`, `team2.nav` | Team 1 and Team 3 must agree forwarding and demonstrate both application ACKs. |
+| `cmd.estop` | No approved Team 3 mapping verified; #56 reports a Team 4 priority-0 path | `vehicle.payload_controller`, `team2.nav`, `team4.power`; priority 0 | Team 3, Team 4 and integration-repository owners must demonstrate receipt and application ACKs. Adding Team 1 as a recipient remains an open #54 decision. |
+
+No proposed wrapper or control meaning is implemented by this preparation. `start`, `hold`, `resume`, and `cancel` are not current Team 5 `UiCommand` names; schema validation rejects them. Do not map them to other commands without agreement and the designated contract change. The [Operator Screen readiness notes](operator-screen-integration.md) cover #59 and the stand-in fallback.
+
+## ACKs, failures, and retransmissions
+
+The Command Manager stores each envelope `msg_id` and required recipient, validates incoming ACK envelopes, and matches `corr_id` and responder to that pair. It accepts out-of-order application ACKs, deduplicates repeated ACK message IDs, and completes only after all required recipients acknowledge COMPLETED. A transport-level delivery ACK is not an application COMPLETED ACK. A valid late fault-completion ACK can update the alert after command timeout without changing the terminal FAILED lifecycle; repeated completions do not reapply a successful fault callback. If the callback raises, processing may retry; a callback that takes effect and then raises must itself be idempotent.
+
+Team 5's `LinkPort` drops and logs sends while disconnected; it does not resend them. The existing Command Manager records SENT and times out without automatic resend if no application ACK arrives. If command-envelope publication raises after possibly sending, the error propagates instead of falsely reporting a local refusal; the existing screen disconnection/timeout path reports uncertainty. No unapproved adapter or alternate path is introduced here.
+
+Issue #56 reports that Team 3 may retransmit for 3.5 s, but its actual duplicate suppression, original `msg_id`/`sent_at` preservation and return-ACK behavior remain unverified. The merged vehicle-side #68 caches handled message IDs in memory for a configured time window and repeats the last application ACK rather than executing a cached duplicate. Its tests include duplicate release, duplicate E-STOP, a new command, and local-bus retransmission. Separate operator E-STOP presses generate distinct message IDs and remain available. Vehicle behavior after cache expiry or restart, Team 3 suppression, and the real end-to-end path still require coordinated validation with Zizwe and the integration owners; ground-side ACK deduplication cannot prevent repeated vehicle actions.
+
+The ground tests in this branch use `FakeBus` and `ManualClock`; they verify current Team 5 envelopes and recipients, no application resend on simulated publish failure, invalid command rejection, multi-recipient and duplicate/out-of-order ACK behavior, and fault-ack callback handling. These are not tests of Team 3's authenticated transport or the integrated Payload Controller. The full stand-in scenarios likewise do not establish the real path. Keep #56 open until the missing integration-repository changes and real receipt/return evidence are available.
